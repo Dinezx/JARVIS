@@ -2,85 +2,86 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import json
-
+import logging
+import sys
 from jarvis.brain.orchestrator import JarvisOrchestrator
-from jarvis.config.loader import load_settings
-from jarvis.desktop.ui import create_application, create_window
 from jarvis.models.schemas import UserRequest
-from jarvis.utils.logging import configure_logging, get_logger
+from jarvis.config.loader import load_settings
+
+logging.basicConfig(level=logging.INFO, format="%(levelname)s: %(message)s")
+logger = logging.getLogger("jarvis")
 
 
-logger = get_logger(__name__)
+async def run_cli_prompt(orchestrator: JarvisOrchestrator, prompt: str) -> None:
+    req = UserRequest(text=prompt, source="cli")
+    result = await orchestrator.handle_request(req, confirmed=True)
+    print("\n" + "=" * 50)
+    print(f"🤖 JARVIS: {result.get('response')}")
+    print("=" * 50 + "\n")
 
 
-async def run_async() -> int:
-    settings = load_settings()
-    configure_logging(settings.logging.level)
+async def run_interactive_loop(orchestrator: JarvisOrchestrator, voice_mode: bool = False) -> None:
+    print("=" * 60)
+    print("🤖 JARVIS PERSONAL AI DESKTOP ASSISTANT ACTIVE")
+    print("Commands: Type your request, say 'hey jarvis', or type 'exit' / 'quit'.")
+    print("=" * 60)
 
-    orchestrator = JarvisOrchestrator.from_settings(settings)
-    logger.info("booting jarvis", extra={"mode": settings.app.mode})
-    for diagnostic in orchestrator.provider_diagnostics:
-        logger.info(diagnostic)
     await orchestrator.start()
 
-    return 0
+    while True:
+        try:
+            user_input = ""
+
+            if voice_mode:
+                wake = await orchestrator.voice.listen_for_wake_word()
+                if wake:
+                    print("🎤 Wake word detected! Listening for command...")
+                    user_input = await orchestrator.voice.listen()
+
+            if not user_input:
+                user_input = input("\n👤 You > ").strip()
+
+            if not user_input:
+                continue
+
+            if user_input.lower() in ["exit", "quit"]:
+                print("👋 Goodbye!")
+                break
+
+            req = UserRequest(text=user_input, source="interactive")
+            res = await orchestrator.handle_request(req, confirmed=True, speak_response=True)
+            print(f"\n🤖 JARVIS > {res.get('response')}")
+
+        except (KeyboardInterrupt, EOFError):
+            print("\nShutting down JARVIS.")
+            break
 
 
-def run_ui() -> int:
-    app = create_application()
-    window = create_window()
-    if app is None or window is None:
-        raise RuntimeError("PySide6 is not installed, so UI mode cannot start")
-    window.show()
-    return app.exec()
-
-
-async def run_prompt(prompt: str) -> int:
-    settings = load_settings()
-    configure_logging(settings.logging.level)
-
-    orchestrator = JarvisOrchestrator.from_settings(settings)
-    for diagnostic in orchestrator.provider_diagnostics:
-        logger.info(diagnostic)
-    await orchestrator.start()
-    result = await orchestrator.handle_request(UserRequest(text=prompt))
-    result["provider_diagnostics"] = orchestrator.provider_diagnostics
-    print(json.dumps(result, indent=2, default=str))
-    return 0
-
-
-async def run_prompt_confirmed(prompt: str) -> int:
-    settings = load_settings()
-    configure_logging(settings.logging.level)
-
-    orchestrator = JarvisOrchestrator.from_settings(settings)
-    for diagnostic in orchestrator.provider_diagnostics:
-        logger.info(diagnostic)
-    await orchestrator.start()
-    result = await orchestrator.handle_request(UserRequest(text=prompt), confirmed=True)
-    result["provider_diagnostics"] = orchestrator.provider_diagnostics
-    print(json.dumps(result, indent=2, default=str))
-    return 0
-
-
-def main() -> int:
-    parser = argparse.ArgumentParser(description="JARVIS desktop assistant")
-    parser.add_argument("--config", default=None, help="Path to config file")
-    parser.add_argument("--mode", default=None, choices=["text", "ui", "api"])
-    parser.add_argument("--prompt", default=None, help="Run a single prompt through the assistant")
-    parser.add_argument("--confirm", action="store_true", help="Approve confirmation-required actions for the prompt run")
+def main() -> None:
+    parser = argparse.ArgumentParser(description="JARVIS AI Desktop Assistant")
+    parser.add_argument("--prompt", type=str, help="Single command prompt to execute")
+    parser.add_argument("--voice", action="store_true", help="Enable continuous voice listening mode")
+    parser.add_argument("--gui", action="store_true", help="Launch PySide6 GUI interface")
     args = parser.parse_args()
 
-    if args.config or args.mode:
-        logger.info("runtime overrides supplied", extra={"config": args.config, "mode": args.mode})
+    if args.gui:
+        try:
+            from PySide6.QtWidgets import QApplication
+            from jarvis.desktop.ui import JarvisMainWindow
+            app = QApplication(sys.argv)
+            window = JarvisMainWindow()
+            window.show()
+            sys.exit(app.exec())
+        except Exception as e:
+            logger.error(f"Failed to launch GUI: {e}")
 
-    if args.mode == "ui":
-        return run_ui()
+    orchestrator = JarvisOrchestrator.from_settings()
 
     if args.prompt:
-        if args.confirm:
-            return asyncio.run(run_prompt_confirmed(args.prompt))
-        return asyncio.run(run_prompt(args.prompt))
+        asyncio.run(run_cli_prompt(orchestrator, args.prompt))
+    else:
+        asyncio.run(run_interactive_loop(orchestrator, voice_mode=args.voice))
 
-    return asyncio.run(run_async())
+
+if __name__ == "__main__":
+    main()
