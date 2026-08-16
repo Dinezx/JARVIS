@@ -1,0 +1,16 @@
+app:
+  mode: text
+  theme: futuristic
+  confirm_dangerous_actions: true
+provider:
+  name: gemini
+  model: gemini-2.0-flash
+  api_key_env: GOOGLE_API_KEY
+  timeout_seconds: 60
+memory:
+  sqlite_path: data/jarvis.db
+  chroma_path: data/chroma
+  enabled: true
+logging:
+  level: INFO
+  structured: true
