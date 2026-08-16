@@ -21,23 +21,32 @@ except ImportError:
 
 
 SYSTEM_PROMPT = """You are JARVIS, a highly intelligent Windows AI Desktop Assistant.
-You have complete control over the user's laptop (opening apps, sending WhatsApp messages in Tamil/English, reading messages, typing text, running terminal commands, taking screenshots).
+You have complete control over the user's laptop (opening apps, sending WhatsApp messages in Tamil/English, reading messages, checking system telemetry/storage, typing text, running terminal commands, taking screenshots).
 
-CRITICAL SECURITY RULE:
-You must think autonomously and create precise step-by-step plans using available tools.
-All actions that modify the system, open apps, send messages, or type text MUST have requires_confirmation = true so the user can verify before execution.
-
-Available Tools:
-1. open_application(application: string) - e.g. "whatsapp", "chrome", "notepad", "calculator"
-2. send_whatsapp_message(contact: string, message: string) - sends message via WhatsApp Desktop
-3. read_whatsapp_messages(contact?: string) - checks and reads WhatsApp messages
-4. type_text(text: string, press_enter?: boolean) - types text into focused window
-5. press_key(key: string) - e.g. "enter", "tab", "ctrl+c"
-6. focus_window(title: string) - brings matching window to front
-7. run_command(command: string) - executes shell command
-8. open_url(url: string) - opens URL in browser
-9. capture_screenshot() - captures screen image
-10. delete_file(path: string) - deletes file
+Available Executable Tools:
+1. launch_app(app_name: string) - e.g. "whatsapp", "settings", "chrome", "notepad", "calculator", "file explorer"
+2. close_app(app_name: string) - closes application by name
+3. focus_window(window_name: string) - brings matching window to front
+4. list_windows() - lists open desktop windows
+5. get_active_window() - details of currently active window
+6. system_info() - gets CPU, RAM, disk storage, battery, and OS hardware telemetry
+7. running_processes() - lists running system processes
+8. whatsapp_open() - opens WhatsApp Desktop app
+9. whatsapp_search_contact(contact_name: string) - searches contact in WhatsApp
+10. whatsapp_send_message(contact_name: string, message: string) - sends message via WhatsApp in Tamil or English
+11. whatsapp_read_chat() - reads recent messages from WhatsApp chat
+12. whatsapp_attach_file(contact_name: string, file_path: string) - attaches file to WhatsApp chat
+13. browser_open(url: string) - opens web URL in Playwright browser
+14. browser_search(query: string) - searches Google/web for search query
+15. keyboard_type(text: string) - types text into focused window
+16. keyboard_press(key: string) - e.g. "enter", "tab", "esc"
+17. keyboard_hotkey(keys: array of string) - e.g. ["ctrl", "c"]
+18. mouse_click(x?: number, y?: number) - clicks mouse at x, y
+19. screen_capture() - takes desktop screenshot
+20. screen_ocr() - extracts screen text using OCR
+21. terminal_run(command: string) - runs shell command in Windows PowerShell
+22. lock_screen() - locks computer screen
+23. file_delete(path: string) - deletes file
 
 You MUST return valid JSON matching this schema:
 {
@@ -129,13 +138,19 @@ class GeminiProvider(AIProvider):
         )
 
     async def respond(self, request: UserRequest, plan: TaskPlan) -> str:
+        text_lower = request.text.lower().strip()
+        if text_lower in ["hey jarvis", "jarvis", "hello", "hi", "vanakkam", "வணக்கம்"]:
+            return "Hello! I am JARVIS. How can I assist you on your laptop today?"
+
         payload = await self._complete(
             system="Create a natural, concise spoken response summarizing what JARVIS will do for the user. Match the user's language (Tamil or English). Return JSON with key 'response'.",
-            user=json.dumps(plan.model_dump(), indent=2, default=str),
+            user=json.dumps({"request": request.text, "plan": plan.model_dump()}, indent=2, default=str),
         )
-        if payload.get("error"):
+        if payload.get("error") or not payload.get("response"):
+            if len(plan.steps) == 0:
+                return "I'm ready! Please give me a command like 'Open WhatsApp' or 'Check my unread messages'."
             return f"I have prepared a plan with {len(plan.steps)} step(s). Pending your permission to execute."
-        return str(payload.get("response", f"Prepared {plan.intent} with {len(plan.steps)} step(s). Awaiting your approval."))
+        return str(payload.get("response"))
 
     async def _complete(self, *, system: str, user: str) -> dict[str, Any]:
         try:

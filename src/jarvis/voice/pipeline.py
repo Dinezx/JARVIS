@@ -56,11 +56,11 @@ class VoicePipeline:
 
         def _recognize():
             recognizer = sr.Recognizer()
-            recognizer.energy_threshold = 300
+            recognizer.energy_threshold = 200
             recognizer.dynamic_energy_threshold = True
 
             with sr.Microphone() as source:
-                recognizer.adjust_for_ambient_noise(source, duration=0.5)
+                recognizer.adjust_for_ambient_noise(source, duration=0.3)
                 logger.info(f"🎤 Listening microphone... (Language: {target_lang})")
                 try:
                     audio = recognizer.listen(source, timeout=timeout, phrase_time_limit=phrase_time_limit)
@@ -70,7 +70,7 @@ class VoicePipeline:
                     except sr.UnknownValueError:
                         if target_lang != "en-US":
                             return recognizer.recognize_google(audio, language="en-US").strip()
-                        raise
+                        return ""
                 except Exception as e:
                     logger.debug(f"Speech recognition error: {e}")
                     return ""
