@@ -85,7 +85,7 @@ class GeminiProvider(AIProvider):
 
         try:
             genai.configure(api_key=api_key)
-            model_name = os.getenv("GEMINI_MODEL") or "gemini-2.0-flash"
+            model_name = os.getenv("GEMINI_MODEL") or "gemini-flash-latest"
             return cls(
                 model=model_name,
                 api_key_env="GOOGLE_API_KEY",
