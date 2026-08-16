@@ -9,9 +9,11 @@ from jarvis.automation.windows import WindowsAutomation
 logger = logging.getLogger(__name__)
 
 
+from dataclasses import dataclass, field
+
 @dataclass(slots=True)
 class ActionVerificationEngine:
-    windows: WindowsAutomation = WindowsAutomation()
+    windows: WindowsAutomation = field(default_factory=WindowsAutomation)
 
     def verify(self, action: str, args: dict[str, Any], execution_result: dict[str, Any]) -> dict[str, Any]:
         """Verifies that the executed action actually achieved its intended computer-state outcome."""

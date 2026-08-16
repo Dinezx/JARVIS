@@ -22,10 +22,12 @@ except ImportError:
     pyperclip = None
 
 
+from dataclasses import dataclass, field
+
 @dataclass(slots=True)
 class WhatsAppAgent:
-    windows: WindowsAutomation = WindowsAutomation()
-    keyboard: KeyboardAutomation = KeyboardAutomation()
+    windows: WindowsAutomation = field(default_factory=WindowsAutomation)
+    keyboard: KeyboardAutomation = field(default_factory=KeyboardAutomation)
 
     def whatsapp_open(self) -> dict[str, Any]:
         """Launches or focuses WhatsApp Desktop application."""
