@@ -10,7 +10,7 @@ def test_orchestrator_initialization():
     settings = load_settings()
     orchestrator = JarvisOrchestrator.from_settings(settings)
     assert orchestrator is not None
-    assert orchestrator.desktop is not None
+    assert orchestrator.windows is not None
     assert orchestrator.whatsapp is not None
     assert orchestrator.voice is not None
 
@@ -31,4 +31,4 @@ def test_whatsapp_service_instantiation():
 def test_voice_service_instantiation():
     voice = VoiceService()
     assert voice is not None
-    assert voice.wake_word == "hey jarvis"
+    assert voice.pipeline.wake_word == "jarvis"
