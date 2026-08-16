@@ -54,13 +54,19 @@ class VoiceListenerWorker(QThread):
         self.language = language
 
     def run(self):
-        loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(loop)
-        text = loop.run_until_complete(
-            self.orchestrator.voice.listen(timeout=6, phrase_time_limit=10, language=self.language)
-        )
-        loop.close()
-        self.transcription_ready.emit(text)
+        text = ""
+        try:
+            loop = asyncio.new_event_loop()
+            asyncio.set_event_loop(loop)
+            text = loop.run_until_complete(
+                self.orchestrator.voice.listen(timeout=5, phrase_time_limit=8, language=self.language)
+            )
+            loop.close()
+        except Exception as e:
+            logger.error(f"VoiceListenerWorker error: {e}")
+            text = ""
+        finally:
+            self.transcription_ready.emit(text or "")
 
 
 class JarvisWindow(QMainWindow):
@@ -70,6 +76,7 @@ class JarvisWindow(QMainWindow):
         self.orchestrator = JarvisOrchestrator.from_settings(self.settings)
         self._loop = asyncio.new_event_loop()
         self._busy = False
+        self._listening = False
         self._voice_worker = None
 
         self.setWindowTitle("JARVIS — AI Desktop Operating Assistant")
@@ -89,10 +96,10 @@ class JarvisWindow(QMainWindow):
         header_layout = QHBoxLayout()
         title = QLabel("🤖 JARVIS AI ASSISTANT")
         title.setStyleSheet("font-size: 20px; font-weight: bold; color: #00d2ff;")
-        
+
         self.status = QLabel("● Ready")
         self.status.setStyleSheet("font-size: 14px; font-weight: bold; color: #00ff88;")
-        
+
         header_layout.addWidget(title)
         header_layout.addStretch()
         header_layout.addWidget(self.status)
@@ -206,10 +213,10 @@ class JarvisWindow(QMainWindow):
         self.append_message("SYSTEM", "JARVIS initialised with Gemini provider, Tamil/English voice support & Security Gate.")
 
     def handle_voice_input(self) -> None:
-        if self._busy:
+        if self._listening:
             return
 
-        self._busy = True
+        self._listening = True
         self.mic_button.setEnabled(False)
         self.mic_button.setText("🎙️ Listening...")
         self._set_status("Listening to microphone...", "#3b82f6")
@@ -222,43 +229,53 @@ class JarvisWindow(QMainWindow):
     def _on_voice_transcribed(self, text: str) -> None:
         self.mic_button.setEnabled(True)
         self.mic_button.setText("🎙️ Listen")
-        self._busy = False
+        self._listening = False
 
         if not text.strip():
-            self._set_status("Could not hear speech clearly. Try again.", "#ef4444")
+            self._set_status("Could not hear speech clearly. Try typing or speaking again.", "#ef4444")
             return
 
         self.prompt_input.setText(text)
         self.handle_submit()
 
     def handle_submit(self) -> None:
-        if self._busy:
-            return
-
         prompt = self.prompt_input.text().strip()
         if not prompt:
             return
 
+        # Override any background listening state
+        self._listening = False
+        self.mic_button.setEnabled(True)
+        self.mic_button.setText("🎙️ Listen")
+
+        if self._busy:
+            return
+
         self._busy = True
-        self._set_status("Thinking & Reasoning...", "#a855f7")
-        self.append_message("USER", prompt)
-        self.prompt_input.clear()
-        self._process_events()
+        try:
+            self._set_status("Thinking & Reasoning...", "#a855f7")
+            self.append_message("USER", prompt)
+            self.prompt_input.clear()
+            self._process_events()
 
-        speak_enabled = self.speak_box.isChecked()
+            speak_enabled = self.speak_box.isChecked()
 
-        # Step 1: Query AI Provider for task plan
-        result = self._loop.run_until_complete(
-            self.orchestrator.handle_request(
-                UserRequest(text=prompt),
-                confirmed=False,
-                speak_response=speak_enabled,
+            # Query AI Provider for task plan & execution
+            result = self._loop.run_until_complete(
+                self.orchestrator.handle_request(
+                    UserRequest(text=prompt),
+                    confirmed=False,
+                    speak_response=speak_enabled,
+                )
             )
-        )
 
-        self._render_result(prompt, result)
-        self._busy = False
-        self._set_status("Ready", "#00ff88")
+            self._render_result(prompt, result)
+        except Exception as e:
+            logger.error(f"Error processing prompt: {e}")
+            self.append_message("SYSTEM", f"❌ Error executing task: {e}")
+        finally:
+            self._busy = False
+            self._set_status("Ready", "#00ff88")
 
     def _render_result(self, prompt: str, result: dict) -> None:
         execution = result.get("execution", {})
@@ -363,3 +380,6 @@ def create_window() -> JarvisWindow | None:
     if QApplication is None:
         return None
     return JarvisWindow()
+
+
+JarvisMainWindow = JarvisWindow
